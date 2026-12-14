@@ -67,6 +67,7 @@ import {
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {createVideoTelemetry} from '#/lib/media/video/telemetry'
 import {mimeToExt} from '#/lib/media/video/util'
+import {mergeRefs} from '#/lib/merge-refs'
 import {useCallOnce} from '#/lib/once'
 import {type NavigationProp} from '#/lib/routes/types'
 import {cleanError} from '#/lib/strings/errors'
@@ -190,6 +191,8 @@ import {
 } from './state/video'
 import {videoProgressWithinPhase} from './state/videoProgress'
 import {type TextInputRef} from './text-input/TextInput.types'
+import {rememberPublishedTopics} from './topics/recentTopics'
+import {TopicButton} from './topics/TopicButton'
 import {getVideoMetadata} from './videos/metadata'
 import {clearThumbnailCache} from './videos/VideoTranscodeBackdrop'
 
@@ -278,6 +281,7 @@ export const ComposePost = ({
   const {currentAccount} = useSession()
   const t = useTheme()
   const ax = useAnalytics()
+  const topicsEnabled = ax.features.enabled(ax.features.TopicsEnable)
   const client = useAppviewClient()
   const chatClient = useChatClient()
   const pdsClient = usePdsClient()
@@ -1132,6 +1136,7 @@ export const ComposePost = ({
       postUri = (
         await apilib.post(queryClient, {
           thread: filteredThread,
+          includeTopics: topicsEnabled,
           replyTo: replyTo?.uri,
           onStateChange: setPublishingStage,
           langs: currentLanguages,
@@ -1140,6 +1145,17 @@ export const ComposePost = ({
           pdsClient,
         })
       ).uris[0]
+
+      if (topicsEnabled) {
+        const values = filteredThread.posts.flatMap(post =>
+          post.topic ? [post.topic.value] : [],
+        )
+        try {
+          rememberPublishedTopics(pdsClient.assertDid, values.reverse())
+        } catch (e) {
+          logger.error('Failed to save recent post topics', {safeMessage: e})
+        }
+      }
 
       // Fire published event for every video that made it into the post.
       // The status guard upstream ensures each video.telemetry is present and
@@ -1336,6 +1352,7 @@ export const ComposePost = ({
     client,
     chatClient,
     pdsClient,
+    topicsEnabled,
     canPost,
     isPublishing,
     isSavingDraft,
@@ -1566,6 +1583,10 @@ export const ComposePost = ({
                   post={post}
                   dispatch={composerDispatch}
                   textInputRef={post.id === activePost.id ? textInputRef : null}
+                  topicsEnabled={topicsEnabled}
+                  topicDisabled={
+                    isPublishing || publishOnUpload || isSavingDraft
+                  }
                   isFirstPost={index === 0}
                   isLastPost={index === thread.posts.length - 1}
                   isPartOfThread={thread.posts.length > 1}
@@ -1668,6 +1689,8 @@ let ComposerPost = memo(function ComposerPost({
   post,
   dispatch,
   textInputRef,
+  topicsEnabled,
+  topicDisabled,
   isActive,
   isReply,
   isFirstPost,
@@ -1683,6 +1706,8 @@ let ComposerPost = memo(function ComposerPost({
   post: PostDraft
   dispatch: (action: ComposerAction) => void
   textInputRef: React.RefObject<TextInputRef | null> | null
+  topicsEnabled: boolean
+  topicDisabled: boolean
   isActive: boolean
   isReply: boolean
   isFirstPost: boolean
@@ -1700,6 +1725,7 @@ let ComposerPost = memo(function ComposerPost({
 }) {
   const {currentAccount} = useSession()
   const currentDid = currentAccount!.did
+  const inputRef = useRef<TextInputRef>(null)
   const {t: l} = useLingui()
   const {data: currentProfile} = useProfileQuery({did: currentDid})
   const richtext = post.richtext
@@ -1791,7 +1817,24 @@ let ComposerPost = memo(function ComposerPost({
           style={[a.mt_xs]}
         />
         <TextInput
-          ref={textInputRef}
+          ref={mergeRefs([inputRef, textInputRef])}
+          header={
+            topicsEnabled && (
+              <TopicButton
+                did={currentDid}
+                handle={currentAccount!.handle}
+                value={post.topic?.value}
+                disabled={topicDisabled}
+                onSelect={value => {
+                  dispatchPost({
+                    type: 'update_topic',
+                    topic: value ? {value} : undefined,
+                  })
+                  inputRef.current?.focus()
+                }}
+              />
+            )
+          }
           style={[a.pt_xs]}
           richtext={richtext}
           placeholder={selectTextInputPlaceholder}
@@ -1836,6 +1879,7 @@ let ComposerPost = memo(function ComposerPost({
             onPress={() => {
               if (
                 post.shortenedGraphemeLength > 0 ||
+                (topicsEnabled && post.topic) ||
                 post.embed.media ||
                 post.embed.link ||
                 post.embed.quote ||

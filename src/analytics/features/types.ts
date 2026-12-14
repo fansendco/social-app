@@ -30,6 +30,7 @@ export enum Features {
   PostEditingNuxEnable = 'post_editing:nux:enable',
   WebAppQrCardEnable = 'web_app_qr_card:enable',
   PollsEnable = 'polls:enable',
+  TopicsEnable = 'topics:enable',
 
   // values
   StarterPacksConfig = 'starter_packs:config',
