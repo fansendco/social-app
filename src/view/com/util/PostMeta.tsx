@@ -16,9 +16,11 @@ import {unstableCacheProfileView} from '#/state/queries/profile'
 import {atoms as a, useTheme, web} from '#/alf'
 import {WebOnlyInlineLinkText} from '#/components/Link'
 import {EditedIcon} from '#/components/Post/Edited'
+import {PostTopic} from '#/components/Post/PostTopic'
 import {ProfileBadges} from '#/components/ProfileBadges'
 import {ProfileHoverCard} from '#/components/ProfileHoverCard'
 import {Text} from '#/components/Typography'
+import {Features, useAnalytics} from '#/analytics'
 import {useActorStatus} from '#/features/liveNow'
 import {type app} from '#/lexicons'
 import {TimeElapsed} from './TimeElapsed'
@@ -31,6 +33,7 @@ interface PostMetaOpts {
   postUri: string
   timestamp: string
   editedAt?: string
+  topic?: string
   linkDisabled?: boolean
   showAvatar?: boolean
   avatarSize?: number
@@ -41,6 +44,11 @@ interface PostMetaOpts {
 let PostMeta = (opts: PostMetaOpts): React.ReactNode => {
   const t = useTheme()
   const {i18n, _} = useLingui()
+  const ax = useAnalytics()
+  const topic =
+    opts.topic && ax.features.enabled(Features.TopicsEnable)
+      ? opts.topic
+      : undefined
 
   const author = useProfileShadow(opts.author)
   const displayName = author.displayName || author.handle
@@ -135,6 +143,7 @@ let PostMeta = (opts: PostMetaOpts): React.ReactNode => {
           </View>
         </ProfileHoverCard>
 
+        {topic && <PostTopic value={topic} />}
         <TimeElapsed timestamp={opts.timestamp}>
           {({timeElapsed}) => (
             <MaybeLinkText
