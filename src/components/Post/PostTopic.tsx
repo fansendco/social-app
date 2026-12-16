@@ -1,8 +1,10 @@
 import {View} from 'react-native'
+import {useLingui} from '@lingui/react/macro'
 
+import {makeTopicLink} from '#/lib/routes/links'
 import {atoms as a, useTheme} from '#/alf'
 import {ChevronRight_Stroke2_Corner0_Rounded as ChevronRightIcon} from '#/components/icons/Chevron'
-import {Text} from '#/components/Typography'
+import {InlineLinkText} from '#/components/Link'
 
 export function PostTopic({
   value,
@@ -12,6 +14,7 @@ export function PostTopic({
   large?: boolean
 }) {
   const t = useTheme()
+  const {t: l} = useLingui()
   return (
     <View
       style={[
@@ -27,7 +30,11 @@ export function PostTopic({
         size="xs"
         style={t.atoms.text_contrast_medium}
       />
-      <Text
+      <InlineLinkText
+        to={makeTopicLink(value)}
+        label={l`View topic ${value}`}
+        disableMismatchWarning
+        onPress={event => event.stopPropagation()}
         testID="postTopic"
         emoji
         numberOfLines={1}
@@ -37,7 +44,7 @@ export function PostTopic({
           t.atoms.text_contrast_medium,
         ]}>
         {value}
-      </Text>
+      </InlineLinkText>
     </View>
   )
 }
